@@ -371,6 +371,13 @@ Run tasks with `mise run <task>`:
 
 ---
 
+## Releases
+
+> [!IMPORTANT]
+> **Dry-Run Enabled by Default in Skeleton**: In [`.github/workflows/release.yml`](.github/workflows/release.yml), both the `build` (OCI image) and `helm` jobs default to `dry-run: true` so placeholder skeleton artifacts are not published to GHCR. Once you have created a real project from this template and are ready to build and release, remove `dry-run: true` from `build` and `helm`.
+
+---
+
 ## Support
 
 If you find this project useful, consider supporting my work on [Ko-fi](https://ko-fi.com/joeckr):
