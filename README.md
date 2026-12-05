@@ -1,22 +1,34 @@
 # skeleton-fast-api
 
-A modular, production-ready FastAPI skeleton designed for containerized deployments on Kubernetes. Features pluggable authentication, centralized structured logging, background cron jobs, standardized error envelopes, controller architecture, and an automated test suite.
+A modular, production-ready FastAPI skeleton designed for containerized deployments across local runtimes, Kubernetes, and Proxmox VE LXC. Features pluggable authentication, centralized structured logging, background cron jobs, standardized error envelopes, controller architecture, and an automated test suite.
 
 ---
 
 ## Features
 
-- **Controller & Router Separation**: Clean architecture separating route definitions (`endpoints/`) from business logic (`controllers/`).
-- **Pluggable Authentication**: Middleware supporting multiple auth strategies configured via `AUTH_MODE`:
+- **Controller & Router Separation**: Clean architecture separating route definitions (`src/endpoints/`) from business logic (`src/controllers/`).
+- **Pluggable Authentication (`AUTH_MODE`)**:
   - `none`: Permissive / anonymous development mode.
   - `basic`: HTTP Basic authentication for containers and test harnesses.
   - `oidc`: OpenID Connect JWT validation with automatic JWKS key discovery and caching.
 - **Strict Probe Exclusion**: Only Kubernetes health probes (`/health/live` and `/health/ready`) bypass authentication.
-- **Centralized Structured Logging**: Request-scoped correlation IDs (`X-Request-ID`), millisecond latency tracking, and formatted logs.
-- **Async Lifespan & Cron Jobs**: FastAPI lifespan context manager managing periodic background tasks (e.g. heartbeat uptime reporter).
-- **Uniform Error Envelopes**: Consistent JSON error schemas for HTTP exceptions (404), validation failures (422), and sanitized unhandled server errors (500).
-- **Container & Helm Ready**: Multi-stage hardened Alpine Dockerfile using `uv`, plus a Helm chart with configurable liveness and readiness probes.
-- **Automated Test Suite**: Pytest suite validating probe behavior, authentication matrices, endpoint responses, and error handlers.
+- **Centralized Structured Logging & Lifespan Cron Jobs**: Request-scoped correlation IDs (`X-Request-ID`), latency tracking, uniform error envelopes, and periodic async background tasks.
+- **Multi-Target Deployments (`deploy/`)**:
+  - **Helm Chart (`deploy/helm/`)**: Single source of truth for the workload — PSS `restricted` defaults (`readOnlyRootFilesystem: true` + `/tmp` `emptyDir`), configurable HTTP probes, and `secret.existingSecret` support.
+  - **OpenTofu — Proxmox LXC (`deploy/tofu/proxmox-lxc/`)**: Self-contained, OCI-publishable module provisioning unprivileged Proxmox VE LXCs via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox-lxc/ansible/`) rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit.
+- **Automated Testing & CI (`joeckr/ci-templates` `v1.25.0`)**:
+  - `pytest.yml`, `lint.yml` (`actionlint`, `ansible-lint`, `commitlint`, `hadolint`, `opentofu-docs`, `opentofu-lint`, `ruff`, `shellcheck`), `security.yml` (`betterleaks`, `sbom`, `trivy-fs`, `trivy-config`, `uv-audit`, `uv-lock`, `zizmor`), `trivy-image.yml`, `release.yml`, and `test_release.yml`.
+
+---
+
+## Documentation
+
+Extended guides live under [`docs/`](docs/README.md):
+
+- [Deployment Methods](docs/deployment.md) — Local Compose, Helm on Kubernetes, and OpenTofu + Ansible (Helm → Quadlet `.kube`) on Proxmox LXC.
+- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling Helm and Proxmox LXC (`tofu-controller` + Ansible runner) with Flux CD and ESO.
+- [Security & Hardened Architecture](docs/security.md) — Auth modes, Kubernetes PSS `restricted` compliance matrix, rootless builds, Proxmox LXC defaults, and hardened Podman setup.
+- [Testing & Validation](docs/testing.md) — `pytest` / `ruff` workflow, 3-tier Compose/Play/K8s validation, and OpenTofu/Trivy checks.
 
 ---
 
@@ -24,27 +36,49 @@ A modular, production-ready FastAPI skeleton designed for containerized deployme
 
 ```text
 .
-├── Dockerfile                   # Multi-stage hardened container build using uv
-├── compose.yml                  # Local containerized testing
-├── mise.toml                    # Tool versions and developer task runner
-├── hk.pkl                       # Pre-commit / hook configuration (hk)
-├── chart/                       # Helm chart
-│   ├── Chart.yaml
-│   ├── values.yaml              # Kubernetes deployment values & env vars
-│   └── templates/
-│       ├── deployment.yaml      # Deployment manifest with probes & env
-│       └── service.yaml         # NodePort service manifest
-└── src/                         # Application source code
-    ├── pyproject.toml           # Dependencies and dev tools
-    ├── main.py                  # App entrypoint and create_app factory
-    ├── api/                     # Outbound API clients (e.g., OIDC JWKS)
-    ├── auth/                    # Auth strategies (none, basic, oidc)
-    ├── controllers/             # Business logic handlers
-    ├── cron/                    # Periodic background tasks (heartbeat)
-    ├── endpoints/               # FastAPI routers (health, user, config, test)
-    ├── logger/                  # Structured console logger
-    ├── startup/                 # Middleware, CORS, errors, and settings
-    └── tests/                   # Pytest test suite
+├── .github/
+│   ├── dependabot.yml               # Automated updates for Docker, uv (/src), Terraform, and Actions
+│   └── workflows/
+│       ├── cleanup-ghcr.yml
+│       ├── dependabot-auto-merge.yml
+│       ├── lint.yml                 # actionlint, ansible-lint, commitlint, hadolint, tofu, ruff, shellcheck
+│       ├── pytest.yml               # Pytest + coverage
+│       ├── release.yml              # Semantic release + dry-run OCI, Helm, and OpenTofu publishing
+│       ├── security.yml             # betterleaks, sbom, trivy-fs, trivy-config, uv-audit/lock, zizmor
+│       ├── test_release.yml         # PR dry-run for release, image build, Helm, and OpenTofu packaging
+│       └── trivy-image.yml          # Weekly CVE scan of published image
+├── deploy/
+│   ├── helm/                        # Helm chart (single source of truth)
+│   │   ├── Chart.yaml
+│   │   ├── values.yaml
+│   │   ├── .helmignore
+│   │   └── templates/               # Deployment, Service, Secret, _helpers.tpl
+│   └── tofu/
+│       └── proxmox-lxc/             # Self-contained Proxmox LXC OpenTofu module + bundled Ansible
+│           └── ansible/             # Renders Helm chart to a Podman Quadlet .kube unit
+├── docs/
+│   ├── README.md                    # Documentation index
+│   ├── deployment.md                # Multi-target deployment guides
+│   ├── gitops.md                    # Flux CD, tofu-controller, and External Secrets guide
+│   ├── security.md                  # Auth, hardened container, Podman, and LXC security
+│   └── testing.md                   # Pytest, 3-tier validation, and OpenTofu checks
+├── src/                             # FastAPI application source & pytest suite
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   ├── main.py
+│   ├── api/
+│   ├── auth/
+│   ├── controllers/
+│   ├── cron/
+│   ├── endpoints/
+│   ├── logger/
+│   ├── startup/
+│   └── tests/
+├── Dockerfile                       # Multi-stage hardened container build using uv + oci-python
+├── compose.yml                      # Local containerized testing
+├── hk.pkl                           # Git hooks and linting checks
+├── mise.toml                        # Tool versions and developer task runner
+└── README.md
 ```
 
 ---
@@ -79,270 +113,13 @@ Configuration is managed via Pydantic `BaseSettings` reading from environment va
 
 ---
 
-## Security & Hardened Image Architecture
-
-Modern hardened Kubernetes environments prioritize workload security and least privilege by enforcing strict runtime constraints. This repository is architected to produce rootless, hardened container images that run out-of-the-box under restricted security standards without requiring root privileges.
-
-### Hardened Container Standards (Kubernetes PSS `restricted`)
-
-Under the Kubernetes **Pod Security Admission (PSA)** `restricted` profile and modern hardened container runtimes:
-- **Must Run As Non-Root**: The pod specification sets `securityContext.runAsNonRoot: true` with a dedicated non-root UID (`USER 1031` or dynamic non-root UID). Containers cannot execute as UID 0.
-- **Arbitrary Dynamic UIDs**: Workload environments may assign dynamic arbitrary non-root UIDs. Files and directories required at runtime are configured with group 0 permissions (`chgrp -R 0` and `chmod -R g+rwX`) so any non-root UID can execute and access required assets.
-- **Drop All Capabilities**: The container specification explicitly drops all Linux capabilities (`capabilities.drop: ["ALL"]`).
-- **Disallow Privilege Escalation**: Pods enforce `securityContext.allowPrivilegeEscalation: false` to prevent child processes from acquiring additional privileges.
-- **RuntimeDefault Seccomp**: Workloads enforce `seccompProfile: { type: RuntimeDefault }` to restrict syscalls to safe defaults.
-- **Credential Protection**: Hardened with `automountServiceAccountToken: false` to avoid leaking Kubernetes API tokens to application containers unless explicitly needed.
-- **Unprivileged Ports**: Containers listen on non-privileged ports (> 1024).
-- **Standard Ingress & Storage**: Uses standard Kubernetes `networking.k8s.io/v1` `Ingress` and standard CSI PersistentVolumeClaims.
-
-### Rootless Build Environment Compliance
-
-Building container images inside secure or unprivileged environments (such as rootless Podman/Buildah on developer workstations, or unprivileged Kubernetes CI runners like Tekton or Kaniko) requires that the build process itself does not rely on host `root` privileges or the legacy root-owned Docker daemon socket (`/var/run/docker.sock`).
-
-This repository's `Dockerfile` is engineered for complete rootless build support:
-- **No Host Root Required**: Multi-stage build executes and succeeds cleanly under unprivileged user namespaces without needing `sudo` or privileged container builders.
-- **User Namespace Friendly Permissions**: Layer assembly relies on `uv sync` creating the virtual environment in `/app/.venv` without requiring privileged system-level package manager hooks.
-- **Unprivileged Local Build**: Run `mise run build` (`podman buildx build --platform linux/amd64 -t ghcr.io/joeckr/skeleton-fast-api:test . --load`) or `mise run compose` to build locally without root escalation.
-
-### Compliance Matrix
-
-| Security Dimension | Restricted Standard Requirement | Implementation in This Repo |
-|---|---|---|
-| **Build Execution** | Unprivileged / rootless builder compatible | Builds unprivileged via rootless Podman/Buildah (`mise run build`) |
-| **User ID** | Non-root UID (`runAsNonRoot: true`) / dynamic UID | `USER 1031` in base image + `runAsNonRoot: true` in Helm |
-| **Group Permissions** | GID 0 (`root` group) with `g+rwX` | `chgrp -R 0` & `chmod -R g+rwX` on `/app` in base image |
-| **Capabilities** | Must drop `ALL` capabilities | `capabilities.drop: ["ALL"]` in Helm chart |
-| **Privilege Escalation** | Prohibited (`allowPrivilegeEscalation: false`) | Configured in Helm `securityContext` |
-| **Seccomp Profile** | `RuntimeDefault` or `Localhost` | `seccompProfile: { type: RuntimeDefault }` |
-| **Service Account Token** | Disabled unless required | `automountServiceAccountToken: false` in pod spec |
-| **Port Binding** | Unprivileged (> 1024) | Listens on port `8000` |
-| **Health Probes** | HTTP Probes | `/health/live` and `/health/ready` |
----
-
-## Local Environment & Podman Setup
-
-To ensure containerized applications and Helm charts tested locally run cleanly when deployed to hardened Kubernetes environments, this repository is designed to be used alongside the Podman configuration in [joeckr/dotfiles](https://github.com/joeckr/dotfiles).
-
-The dotfiles repository provides a centralized [`containers.conf`](https://github.com/joeckr/dotfiles/blob/main/containers/containers.conf) (deployed to `~/.config/containers/containers.conf`) that configures Podman to enforce rootless and hardened container runtime restrictions in testing:
-
-| Security Rule | Podman Configuration | Description |
-|---|---|---|
-| **Random UID (`MustRunAsRange`)** | `userns = "auto"` | Allocates dynamic subordinate UID/GID ranges from `/etc/subuid` and `/etc/subgid`. Containers run unprivileged without mapping host root. |
-| **Drop Capabilities** | `default_capabilities = ["NET_BIND_SERVICE"]` | Drops standard root capabilities (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`, `SETGID`, `SYS_CHROOT`, etc.) and permits only `NET_BIND_SERVICE`. |
-| **Disallow Privileged** | `privileged = false` | Disallows privileged container execution by default. |
-| **Seccomp Profile** | `seccomp_profile = "/usr/share/containers/seccomp.json"` | Enforces the runtime default seccomp profile (`RuntimeDefault`). |
-| **Namespace Isolation** | `cgroupns`, `ipcns`, `pidns`, `utsns = "private"` | Enforces private container namespaces (host namespaces are forbidden in restricted profiles). |
-
-### macOS Podman Machine Integration
-
-On macOS, the dotfiles installer script (`brew/podman.sh`) automates the machine lifecycle:
-
-1. Deploys `containers/containers.conf` to `~/.config/containers/containers.conf` on the host.
-2. Initializing `podman machine init` automatically mounts `~/.config/containers` into `/etc/containers` inside the Fedora CoreOS VM.
-3. Automatically symlinks `/etc/containers/containers.conf` to the VM user's config (`~core/.config/containers/containers.conf`) and restarts the Podman API service so all container executions immediately enforce these constraints.
-
----
-
-## Testing & Validation Process
-
-This repository defines a 3-tier testing process to validate application logic, container security, manifest generation, and runtime compatibility from local development through to production cluster deployment.
-
-```
-┌─────────────────────────┐     ┌─────────────────────────┐     ┌─────────────────────────┐
-│ Tier 1: Local Container │ ──> │ Tier 2: Podman Play     │ ──> │ Tier 3: K8s Cluster     │
-│ Fast iteration & health │     │ Validate K8s manifests  │     │ Live Helm verification  │
-│ (compose.yml)           │     │ (podman play kube)      │     │ (helm install)          │
-└─────────────────────────┘     └─────────────────────────┘     └─────────────────────────┘
-```
-
-### Tier 1: Local Container Validation (`compose.yml`)
-
-The [`compose.yml`](compose.yml) configuration builds and runs the container locally using Podman Compose:
-
-```sh
-# Build and start the container in the background
-mise run compose
-# or: podman compose up -d --build
-
-# View container logs
-mise run logs
-# or: podman compose logs -f
-
-# Verify liveness probe
-curl -f http://localhost:8000/health/live
-
-# Verify readiness probe
-curl -f http://localhost:8000/health/ready
-
-# Stop compose stack
-mise run down
-# or: podman compose down
-```
-
-**What this verifies:**
-- Rootless multi-stage image build and layer assembly without host root privileges.
-- Non-root user execution (`USER 1031`).
-- Port binding on unprivileged port `8000`.
-- Lifespan initialization, configuration parsing, structured logging, and health probe responses.
-
----
-
-### Tier 2: Local Kubernetes Manifest Testing (`mise run play`)
-
-Before deploying to an actual Kubernetes cluster, you can test the rendered Kubernetes manifests locally using Podman's built-in `play kube` feature.
-
-```sh
-# Render templates and play Kubernetes manifests locally
-mise run play
-
-# Teardown the played pod and resources
-mise run play-d
-```
-
-**How `mise run play` works:**
-1. Triggers the dependent task `mise run helm-t`, which executes:
-   ```sh
-   helm dependency build chart/
-   helm template test chart/ > rendered.yaml
-   ```
-2. Executes `podman play kube rendered.yaml --publish-all`, which:
-   - Reads the multi-document Kubernetes YAML (`Deployment`, `Service`).
-   - Creates a local Podman pod matching the Kubernetes `Deployment` specification.
-   - Applies the pod's `securityContext` (`runAsNonRoot: true`, capabilities drop, seccomp profile).
-   - Exposes container port `8000`.
-
-**Inspecting the local play deployment:**
-```sh
-# View running pods created by play kube
-podman pod ps
-
-# View container status within the pod
-podman ps --filter "pod=fast-api"
-
-# Verify service health
-curl -f http://localhost:8000/health/live
-
-# Check container logs within the pod
-podman logs -f fast-api-pod-fast-api
-```
-
-**Teardown:**
-```sh
-mise run play-d
-# or: podman play kube rendered.yaml --down
-```
-
----
-
-### Tier 3: Cluster Deployment & Testing on Kubernetes (`mise run helm-i`)
-
-The final phase validates the workload on a live Kubernetes cluster. This tests real-world Pod Security Admission (PSA) enforcement, network connectivity, and application startup under production constraints.
-
-#### 1. Cluster Prerequisites & Configuration
-
-Ensure your `kubectl` context points to your Kubernetes cluster:
-```sh
-kubectl config current-context
-```
-
-Verify that the target namespace enforces the `restricted` Pod Security Standard:
-```sh
-kubectl get ns default --show-labels
-# Should include:
-# pod-security.kubernetes.io/enforce=restricted
-# pod-security.kubernetes.io/enforce-version=latest
-```
-
-#### 2. Linting & Template Validation
-
-Run the linter and inspect the generated manifests before cluster deployment:
-```sh
-mise run helm-l
-mise run helm-t
-```
-
-#### 3. Deploying to the Cluster
-
-Install the Helm chart release:
-```sh
-mise run helm-i
-# or: helm install test chart/
-```
-
-#### 4. Verifying PSS Compliance & Health
-
-Check the pod status and verify that Kubernetes Pod Security Admission (PSA) allowed the pod to run:
-
-```sh
-# Check pod deployment status
-kubectl get pods -l app=fast-api
-
-# Inspect pod details and events for security policy rejections
-kubectl describe pod -l app=fast-api
-```
-
-> [!TIP]
-> If your namespace enforces the `restricted` Pod Security Standard and there are non-compliant settings (such as missing `runAsNonRoot` or un-dropped capabilities), `kubectl describe pod` will show warning events from the `pod-security` admission controller.
-
-Check the application logs:
-```sh
-kubectl logs -l app=fast-api -f
-```
-
-Verify application endpoints via port-forwarding:
-```sh
-# Forward port 8000 from the cluster pod
-kubectl port-forward svc/fast-api 8000:8000
-
-# In a separate shell, test probes
-curl -f http://localhost:8000/health/live
-curl -f http://localhost:8000/health/ready
-```
-
-#### 5. Uninstalling from the Cluster
-
-When testing is complete, clean up the release:
-```sh
-mise run helm-u
-# or: helm uninstall test
-```
-
----
-
-## Local Development & Tasks
+## Quick Start & Tasks
 
 ### Setup
 
 ```bash
-# Install tools and git hooks
+mise install
 mise run install
-```
-
-### Install Dependencies
-
-```bash
-cd src
-uv sync
-```
-
-### Run Locally
-
-```bash
-cd src
-uv run fastapi dev main.py --port 8000
-```
-
-### Run Tests
-
-Run the test suite using `mise`:
-```bash
-mise run test
-```
-
-Or directly with `uv`:
-```bash
-cd src
-uv run pytest -v
 ```
 
 ### Available Tasks
@@ -352,22 +129,47 @@ Run tasks with `mise run <task>`:
 | Task | Description | Command |
 |---|---|---|
 | `install` | Install tools, set up git hooks, and apply GitHub repo settings | `hk install --mise` (depends on `repo-settings`) |
-| `repo-settings` | Enable delete-branch-on-merge and auto-merge on GitHub via `gh` | `gh repo edit --delete-branch-on-merge --enable-auto-merge` |
+| `repo-settings` | Enable delete-branch-on-merge, security alerts, and branch ruleset via `gh` | `gh repo edit ...` |
 | `hk` (or `check`) | Run all linters and hook checks | `hk check --all` |
 | `test` | Run pytest test suite | `cd src && uv run pytest -v` |
+| `build` | Build container image locally with Podman Buildx | `podman buildx build --platform linux/amd64 -t ghcr.io/joeckr/skeleton-fast-api:test . --load` |
 | `compose` | Start local container stack with Podman Compose | `podman compose up -d --build` |
 | `down` | Stop local Podman Compose stack | `podman compose down` |
 | `logs` | View Podman Compose logs | `podman compose logs -f` |
 | `play` | Test Helm chart manifests locally with Podman Play Kube | `podman play kube rendered.yaml --publish-all` |
 | `play-d` | Stop and remove Podman Play Kube pods | `podman play kube rendered.yaml --down` |
-| `helm-d` | Build Helm chart dependencies | `helm dependency build chart/` |
-| `helm-l` | Lint Helm chart | `helm lint chart/` |
-| `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test chart/ > rendered.yaml` |
-| `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test chart/` |
+| `helm-d` | Build Helm chart dependencies | `helm dependency build deploy/helm/` |
+| `helm-l` | Lint Helm chart | `helm lint deploy/helm/` |
+| `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
+| `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
 | `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
-| `build` | Build container image locally with Podman Buildx | `podman buildx build --platform linux/amd64 -t ghcr.io/joeckr/skeleton-fast-api:test . --load` |
+| `tofu-init` | Initialize OpenTofu for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc init` |
+| `tofu-fmt` | Format OpenTofu files | `tofu -chdir=deploy/tofu/proxmox-lxc fmt -recursive` |
+| `tofu-validate` | Validate OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc validate` |
+| `tofu-plan` | Plan OpenTofu changes for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc plan` |
+| `tofu-apply` | Apply OpenTofu configuration for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc apply` |
+| `tofu-destroy` | Destroy OpenTofu resources for Proxmox LXC | `tofu -chdir=deploy/tofu/proxmox-lxc destroy` |
+| `tofu-test` | One-command Proxmox LXC test deploy (`~/.proxmox/.env`, `~/.ssh/proxmox_lab`, local chart) | `tofu init && tofu apply` |
+| `tofu-test-d` | Destroy the Proxmox LXC created by `tofu-test` | `tofu destroy` |
+| `tofu-docs` | Regenerate OpenTofu module README with `terraform-docs` | `terraform-docs markdown table ... deploy/tofu/proxmox-lxc` |
+| `ansible-check` | Dry-run bundled Ansible playbook for Quadlet deployment | `ansible-playbook --check --diff -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `ansible-deploy` | Deploy Quadlet units to target hosts with bundled Ansible | `ansible-playbook -i deploy/tofu/proxmox-lxc/ansible/inventory.yml ...` |
+| `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 deploy` |
 | `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
 | `trivy-i` | Scan built container image with Trivy | `trivy image ghcr.io/joeckr/skeleton-fast-api:test` |
+
+---
+
+## Conventional Commits & Releases
+
+Commits must follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
+- `feat: add new feature` -> Triggers a **minor** release.
+- `fix: resolve issue` -> Triggers a **patch** release.
+- `feat!: breaking change` -> Triggers a **major** release.
+- `chore:`, `docs:`, `ci:`, `test:`, `refactor:` -> Maintenance changes (no release bump).
+
+> [!IMPORTANT]
+> **Dry-Run Enabled by Default in Skeleton**: In [`.github/workflows/release.yml`](.github/workflows/release.yml), the `build` (OCI image), `helm`, and `tofu` jobs default to `dry-run: true` so placeholder skeleton artifacts are not published to GHCR. Once you have created a real project from this template and are ready to build and release, remove `dry-run: true` from the jobs you want published to GHCR.
 
 ---
 
