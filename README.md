@@ -16,7 +16,7 @@ A modular, production-ready FastAPI skeleton designed for containerized deployme
 - **Multi-Target Deployments (`deploy/`)**:
   - **Helm Chart (`deploy/helm/`)**: Single source of truth for the workload — PSS `restricted` defaults (`readOnlyRootFilesystem: true` + `/tmp` `emptyDir`), configurable HTTP probes, and `secret.existingSecret` support.
   - **OpenTofu — Proxmox LXC (`deploy/tofu/proxmox-lxc/`)**: Self-contained, OCI-publishable module provisioning unprivileged Proxmox VE LXCs via `bpg/proxmox` with bundled Ansible (`deploy/tofu/proxmox-lxc/ansible/`) rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit.
-- **Automated Testing & CI (`joeckr/ci-templates` `v1.25.0`)**:
+- **Automated Testing & CI (`joeckr/ci-templates` `v1.25.3`)**:
   - `pytest.yml`, `lint.yml` (`actionlint`, `ansible-lint`, `commitlint`, `hadolint`, `opentofu-docs`, `opentofu-lint`, `ruff`, `shellcheck`), `security.yml` (`betterleaks`, `sbom`, `trivy-fs`, `trivy-config`, `uv-audit`, `uv-lock`, `zizmor`), `trivy-image.yml`, `release.yml`, and `test_release.yml`.
 
 ---
