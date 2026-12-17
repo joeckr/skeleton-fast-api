@@ -8,7 +8,7 @@ RUN uv sync --frozen --no-dev
 
 COPY src/. .
 
-FROM ghcr.io/joeckr/python:0.4.0
+FROM ghcr.io/joeckr/python:0.5.0
 
 WORKDIR /app
 
