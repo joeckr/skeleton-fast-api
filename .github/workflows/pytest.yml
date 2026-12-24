@@ -15,7 +15,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write  # Required to post coverage comments
-    uses: joeckr/ci-templates/.github/workflows/pytest.yml@d8203e10dc3d152ab0757fb0c76df30aceab38fe  # v1.25.0
+    uses: joeckr/ci-templates/.github/workflows/pytest.yml@23487c7170e8c3b957e44f3e7f157bac042f78fb  # v1.28.0
     with:
       python-version: '3.14'
       working-directory: 'src'
